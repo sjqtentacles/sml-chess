@@ -84,6 +84,10 @@ struct
       val () = rejects "two black kings" "k3k3/8/8/8/8/8/8/4K3 b - - 0 1"
       val () = rejects "White can take the king" "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1"
       val () = rejects "Black can take the king" "4k3/8/8/8/8/8/3p4/4K3 b - - 0 1"
+      val () = rejects "white pawn on rank 1" "4k3/8/8/8/8/8/8/P3K3 w - - 0 1"
+      val () = rejects "white pawn on rank 8" "4k2P/8/8/8/8/8/8/4K3 w - - 0 1"
+      val () = rejects "black pawn on rank 1" "4k3/8/8/8/8/8/8/4K2p b - - 0 1"
+      val () = rejects "black pawn on rank 8" "p3k3/8/8/8/8/8/8/4K3 b - - 0 1"
       val () = rejects "kings side by side" "8/8/8/8/8/8/4k3/4K3 w - - 0 1"
       val () = checkBool "the side to move may be in check" (true, C.inCheck (fen "4k3/8/8/8/8/8/4R3/4K3 b - - 0 1"))
       val () = rejects "own rank 3, White to move" "4k3/8/8/8/8/8/4P3/4K3 w - d3 0 1"

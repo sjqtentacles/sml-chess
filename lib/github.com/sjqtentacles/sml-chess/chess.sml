@@ -459,6 +459,13 @@ struct
          if kings White = 1 andalso kings Black = 1
             andalso not (isAttacked board (findKing board (opposite turn)) turn)
          then () else raise BadFen
+       (* no pawn can stand on rank 1 or 8 *)
+       fun isPawnAt sq =
+         case Array.sub (board, sq) of SOME (_, Pawn) => true | _ => false
+       val () =
+         if List.exists (fn f => isPawnAt (square f 0) orelse isPawnAt (square f 7))
+                        [0, 1, 2, 3, 4, 5, 6, 7]
+         then raise BadFen else ()
        val ep = if epF = "-" then NONE
                 else (case squareFromString epF of
                         SOME sq => if epPossible sq then SOME sq else raise BadFen
