@@ -150,8 +150,10 @@ struct
       val ep' =
         if isPawn andalso Int.abs (to - from) = 32
         then SOME ((from + to) div 2) else NONE
-      val half' = if isPawn orelse captured then 0 else half + 1
-      val full' = if turn = Black then full + 1 else full
+      (* saturate at the largest counter parseFen accepts (32-bit maxInt) *)
+      fun inc n = if n >= 2147483647 then n else n + 1
+      val half' = if isPawn orelse captured then 0 else inc half
+      val full' = if turn = Black then inc full else full
     in
       { board = b, turn = opposite turn, castle = c2,
         ep = ep', half = half', full = full' }
@@ -274,26 +276,73 @@ struct
 
   fun inCheck (pos : position) = inCheckColor pos (#turn pos)
 
-  fun legalMoves (pos : position) : move list =
+  (* does a pseudo-legal move leave the mover's king safe? *)
+  fun isSafe (pos : position) m =
     let val mover = #turn pos
-    in
-      List.filter
-        (fn m =>
-           let val pos' = makeMove pos m
-           in not (isAttacked (#board pos') (findKing (#board pos') mover)
-                              (opposite mover))
-           end)
-        (pseudoMoves pos)
+        val pos' = makeMove pos m
+    in not (isAttacked (#board pos') (findKing (#board pos') mover)
+                       (opposite mover))
     end
+
+  fun legalMoves (pos : position) : move list =
+    List.filter (isSafe pos) (pseudoMoves pos)
+
+  (* `not (null (legalMoves pos))`, cheap enough for every search leaf. When
+     the king is not in check, a piece that shares no rank, file or diagonal
+     with it cannot be pinned, so any move of such a piece (en passant aside)
+     is legal; that settles most positions without making a move. Otherwise
+     try the moves one by one. *)
+  fun hasLegalMove (pos : position) =
+    let
+      val { board, turn, ... } = pos
+      val k = findKing board turn
+      fun free t =
+        onBoard t andalso (case Array.sub (board, t) of
+                             NONE => true
+                           | SOME (c, _) => c <> turn)
+      fun enemy t = free t andalso isSome (Array.sub (board, t))
+      fun canStep s dirs = List.exists (fn d => free (s + d)) dirs
+      (* for a slider, a free first step is enough *)
+      fun canMove s pt =
+        case pt of
+          Pawn =>
+            let val fwd = if turn = White then 16 else ~16
+            in (free (s + fwd) andalso not (enemy (s + fwd)))
+               orelse enemy (s + fwd - 1) orelse enemy (s + fwd + 1)
+            end
+        | Knight => canStep s knightD
+        | Bishop => canStep s bishopD
+        | Rook => canStep s rookD
+        | Queen => canStep s kingD
+        | King => false
+      fun aligned s =
+        let val df = fileOf s - fileOf k
+            val dr = rankOf s - rankOf k
+        in df = 0 orelse dr = 0 orelse df = dr orelse df = ~dr end
+      fun quick s =
+        s < 128 andalso
+        ((case Array.sub (board, s) of
+            SOME (c, pt) => c = turn andalso not (aligned s) andalso canMove s pt
+          | NONE => false)
+         orelse quick (s + 1))
+    in
+      (k >= 0 andalso not (isAttacked board k (opposite turn)) andalso quick 0)
+      orelse List.exists (isSafe pos) (pseudoMoves pos)
+    end
+
+  fun tryMove pos (m : move) =
+    if List.exists (fn lm => lm = m) (legalMoves pos)
+    then SOME (makeMove pos m) else NONE
 
   fun isCheckmate pos = inCheck pos andalso null (legalMoves pos)
   fun isStalemate pos = not (inCheck pos) andalso null (legalMoves pos)
 
-  fun perft pos 0 = 1
-    | perft pos 1 = List.length (legalMoves pos)
-    | perft pos d =
-        List.foldl (fn (m, acc) => acc + perft (makeMove pos m) (d - 1))
-                   0 (legalMoves pos)
+  fun perft pos d =
+    if d <= 0 then 1
+    else if d = 1 then List.length (legalMoves pos)
+    else
+      List.foldl (fn (m, acc) => acc + perft (makeMove pos m) (d - 1))
+                 0 (legalMoves pos)
 
   (* ---------------- UCI ---------------- *)
 
@@ -360,26 +409,28 @@ struct
        val fields = String.tokens (fn c => c = #" ") s
        val (boardF, turnF, castF, epF, rest) =
          case fields of
-           (a :: b :: c :: d :: r) => (a, b, c, d, r)
+           (a :: b :: c :: d :: r) =>
+             if List.length r > 2 then raise BadFen else (a, b, c, d, r)
          | _ => raise BadFen
        val board = Array.array (128, NONE)
        val ranks = String.fields (fn c => c = #"/") boardF
        val () = if List.length ranks <> 8 then raise BadFen else ()
        fun fillRank (rankStr, rankIdx) =
          let
-           fun loop (i, file) =
+           (* afterDigit: the previous character was a digit *)
+           fun loop (i, file, afterDigit) =
              if i >= String.size rankStr then
                (if file <> 8 then raise BadFen else ())
              else
                let val ch = String.sub (rankStr, i) in
-                 if Char.isDigit ch then
-                   loop (i + 1, file + (Char.ord ch - Char.ord #"0"))
+                 if ch >= #"1" andalso ch <= #"8" andalso not afterDigit then
+                   loop (i + 1, file + (Char.ord ch - Char.ord #"0"), true)
                  else
                    (if file > 7 then raise BadFen else ();
                     Array.update (board, square file rankIdx, SOME (charToPiece ch));
-                    loop (i + 1, file + 1))
+                    loop (i + 1, file + 1, false))
                end
-         in loop (0, 0) end
+         in loop (0, 0, false) end
        val _ = List.foldl
                  (fn (rs, i) => (fillRank (rs, 7 - i); i + 1)) 0 ranks
        val turn = case turnF of "w" => White | "b" => Black | _ => raise BadFen
@@ -393,18 +444,28 @@ struct
                                     orelse c = #"q"
                                  then () else raise BadFen) castF
            in { wk = has #"K", wq = has #"Q", bk = has #"k", bq = has #"q" } end
+       (* the side not to move has just pushed a pawn two squares over sq *)
+       fun epPossible sq =
+         let val (rank, forward) = if turn = White then (5, 16) else (2, ~16)
+         in rankOf sq = rank
+            andalso Array.sub (board, sq) = NONE
+            andalso Array.sub (board, sq + forward) = NONE
+            andalso Array.sub (board, sq - forward) = SOME (opposite turn, Pawn)
+         end
        val ep = if epF = "-" then NONE
                 else (case squareFromString epF of
-                        SOME sq => SOME sq | NONE => raise BadFen)
+                        SOME sq => if epPossible sq then SOME sq else raise BadFen
+                      | NONE => raise BadFen)
        (* Parse a FEN move counter via `IntInf`, bounds-checked into the fixed
           32-bit range.  `Int.fromString` raises `Overflow` past 2^31 on MLton
           (32-bit int) but not on Poly/ML (63-bit int); routing through `IntInf`
           and raising `BadFen` on out-of-range counters (which `parseFen`
           surfaces as `NONE`) keeps decoding total and identical on both. *)
        fun counter s =
-         case IntInf.fromString s of
+         case (if CharVector.all Char.isDigit s
+               then IntInf.fromString s else NONE) of
            SOME n =>
-             if n >= ~2147483648 andalso n <= 2147483647
+             if n <= 2147483647
              then IntInf.toInt n
              else raise BadFen
          | NONE => raise BadFen
@@ -485,7 +546,7 @@ struct
   val mateScore = 1000000
 
   fun negamax pos depth =
-    if depth = 0 then evaluate pos
+    if depth <= 0 andalso hasLegalMove pos then evaluate pos
     else
       case legalMoves pos of
         [] => if inCheck pos then ~ (mateScore + depth) else 0
@@ -496,11 +557,12 @@ struct
                in if v > best then v else best end)
             (~ (mateScore * 2)) ms
 
-  fun bestMove pos depth =
+  fun bestMove pos depth0 =
     case legalMoves pos of
       [] => NONE
     | ms =>
         let
+          val depth = Int.max (depth0, 1)
           val scored =
             List.map (fn m => (m, ~ (negamax (makeMove pos m) (depth - 1)))) ms
           val best =

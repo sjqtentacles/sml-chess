@@ -45,18 +45,26 @@ sig
   (* FEN: `parseFen` returns NONE on malformed input -- including a
      halfmove/fullmove counter outside the fixed 32-bit `int` range, so it is
      total and identical under MLton and Poly/ML (never raising `Overflow`).
+     Also NONE: a rank with the digit 0 or 9 or two digits in a row, a counter
+     that is not all digits, anything after the sixth field, and an en-passant
+     square that no double pawn push could just have passed over.
      `toFen o parseFen` round-trips any well-formed FEN. *)
   val parseFen : string -> position option
   val toFen    : position -> string
 
   (* ---- move generation ---- *)
   val legalMoves  : position -> move list     (* fully legal moves *)
+  (* `makeMove pos m` requires `m` to be an element of `legalMoves pos`; it is
+     not checked, and any other move may raise or give a meaningless position.
+     A move counter at 2147483647 stays there. *)
   val makeMove    : position -> move -> position
+  (* NONE unless the move is an element of `legalMoves pos` *)
+  val tryMove     : position -> move -> position option
   val inCheck     : position -> bool          (* is the side to move in check? *)
   val isCheckmate : position -> bool
   val isStalemate : position -> bool
 
-  (* count leaf nodes of the move tree at the given depth *)
+  (* count leaf nodes of the move tree at the given depth; 1 for depth <= 0 *)
   val perft : position -> int -> int
 
   (* ---- UCI move (de)serialization ---- *)
@@ -66,8 +74,9 @@ sig
   val parseMove   : position -> string -> move option
 
   (* ---- simple search (bonus) ---- *)
-  (* negamax with material evaluation to the given fixed depth; NONE when
-     there are no legal moves. Deterministic tie-breaking by move order. *)
+  (* negamax with material evaluation to the given fixed depth (a depth below
+     1 counts as 1); mate and stalemate are seen at every ply, the last one
+     included. NONE when there are no legal moves. Deterministic tie-breaking by move order. *)
   val bestMove : position -> int -> move option
   (* material balance from the side-to-move's perspective, in centipawns *)
   val evaluate : position -> int

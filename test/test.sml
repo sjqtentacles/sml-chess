@@ -60,6 +60,36 @@ struct
                  ("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 100 2147483647",
                   C.toFen (fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 100 2147483647"))
 
+      val () = section "FEN rejects malformed fields"
+      fun rejects name s = checkBool name (false, isSome (C.parseFen s))
+      val () = rejects "digit 0 after a full rank"
+                 "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR0 w KQkq - 0 1"
+      val () = rejects "digit 0 inside a rank" "4k3/8/8/8/8/8/8/K07 w - - 0 1"
+      val () = rejects "digit 9" "4k3/9/8/8/8/8/8/4K3 w - - 0 1"
+      val () = rejects "adjacent digits" "4k3/8/44/8/8/8/8/4K3 w - - 0 1"
+      val () = rejects "text after the sixth field" "4k3/8/8/8/8/8/8/4K3 w - - 0 1 junk"
+      val () = rejects "halfmove -5" "4k3/8/8/8/8/8/8/4K3 w - - -5 1"
+      val () = rejects "halfmove ~5" "4k3/8/8/8/8/8/8/4K3 w - - ~5 1"
+      val () = rejects "halfmove +5" "4k3/8/8/8/8/8/8/4K3 w - - +5 1"
+      val () = rejects "halfmove 5abc" "4k3/8/8/8/8/8/8/4K3 w - - 5abc 1"
+      val () = rejects "fullmove -1" "4k3/8/8/8/8/8/8/4K3 w - - 0 -1"
+      val () = checkString "four fields still parse"
+                 ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", C.toFen (fen "4k3/8/8/8/8/8/8/4K3 w - -"))
+
+      val () = section "FEN en-passant square"
+      val () = rejects "own rank 3, White to move" "4k3/8/8/8/8/8/4P3/4K3 w - d3 0 1"
+      val () = rejects "rank 6 without an enemy pawn" "4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1"
+      val () = rejects "rank 6 behind an own pawn" "4k3/8/8/3PP3/8/8/8/4K3 w - d6 0 1"
+      val () = rejects "square occupied" "4k3/8/3n4/3pP3/8/8/8/4K3 w - d6 0 1"
+      val () = rejects "origin square occupied" "4k3/3n4/8/3pP3/8/8/8/4K3 w - d6 0 1"
+      val () = rejects "wrong side to move" "4k3/8/8/3pP3/8/8/8/4K3 b - d6 0 1"
+      val () = checkString "rank 6, White to move"
+                 ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+                  C.toFen (fen "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"))
+      val () = checkString "rank 3, Black to move"
+                 ("4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1",
+                  C.toFen (fen "4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1"))
+
       val () = section "perft: start position (reference vectors)"
       val () = checkInt "perft(1) = 20" (20, C.perft C.startPos 1)
       val () = checkInt "perft(2) = 400" (400, C.perft C.startPos 2)
@@ -81,6 +111,30 @@ struct
       val () = checkString "1.e4 sets ep square"
                  ("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
                   C.toFen afterE4)
+
+      fun after s u =
+        (case C.moveFromUci u of
+           SOME m => C.toFen (C.makeMove (fen s) m)
+         | NONE => "bad uci") handle Overflow => "Overflow"
+      val () = checkString "fullmove counter saturates"
+                 ("8/4k3/8/8/8/8/8/4K3 w - - 1 2147483647",
+                  after "4k3/8/8/8/8/8/8/4K3 b - - 0 2147483647" "e8e7")
+      val () = checkString "halfmove counter saturates"
+                 ("4k3/8/8/8/8/8/4K3/8 b - - 2147483647 1",
+                  after "4k3/8/8/8/8/8/8/4K3 w - - 2147483647 1" "e1e2")
+
+      val () = section "tryMove"
+      fun tried m = Option.map C.toFen (C.tryMove C.startPos m)
+      val () = checkBool "legal move = makeMove"
+                 (true, tried (valOf (C.moveFromUci "e2e4")) = SOME (C.toFen afterE4))
+      val () = checkBool "empty source square -> NONE"
+                 (true, tried (valOf (C.moveFromUci "e4e5")) = NONE)
+      val () = checkBool "enemy piece -> NONE"
+                 (true, tried (valOf (C.moveFromUci "e7e5")) = NONE)
+      val () = checkBool "off-board source -> NONE"
+                 (true, tried { from = 200, to = 0, promo = NONE } = NONE)
+      val () = checkBool "promotion to king -> NONE"
+                 (true, tried { from = C.square 4 1, to = C.square 4 3, promo = SOME C.King } = NONE)
 
       val () = section "en passant"
       val epPos = fen "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3"
@@ -158,6 +212,21 @@ struct
       val matePos = fen "6k1/5ppp/8/8/8/8/8/R6K w - - 0 1"
       val () = checkString "finds mate in 1 (Ra8#)"
                  ("a1a8", C.moveToUci (valOf (C.bestMove matePos 2)))
+      fun best s d = case C.bestMove (fen s) d of SOME m => C.moveToUci m | NONE => "NONE"
+      val () = checkString "depth 1 sees mate on the last ply"
+                 ("a1a8", best "6k1/5ppp/8/8/8/8/8/R6K w - - 0 1" 1)
+      val () = checkString "depth 0 counts as depth 1"
+                 ("a1a8", best "6k1/5ppp/8/8/8/8/8/R6K w - - 0 1" 0)
+      val () = checkString "negative depth counts as depth 1"
+                 ("a1a8", best "6k1/5ppp/8/8/8/8/8/R6K w - - 0 1" ~3)
+      (* Qxf7 wins a pawn but leaves Black (Kh8) without a move *)
+      val () = checkBool "depth 1 scores stalemate on the last ply as a draw"
+                 (true, best "7k/5p2/8/8/8/8/8/K4Q2 w - - 0 1" 1 <> "f1f7")
+      (* Rxh8 wins a knight but pins Bb8, the only piece besides Ka8 *)
+      val () = checkBool "depth 1 sees stalemate when the last piece is pinned"
+                 (true, best "kb5n/8/1K6/8/8/8/PPP5/7R w - - 0 1" 1 <> "h1h8")
+      val () = checkInt "perft depth 0 = 1" (1, C.perft C.startPos 0)
+      val () = checkInt "perft depth ~1 = 1" (1, C.perft C.startPos ~1)
     in
       Harness.run ()
     end
