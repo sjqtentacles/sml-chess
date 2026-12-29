@@ -57,7 +57,8 @@ structure Chess : sig
   val toFen      : position -> string
 
   val legalMoves  : position -> move list  (* fully legal *)
-  val makeMove    : position -> move -> position
+  val makeMove    : position -> move -> position         (* move must be legal *)
+  val tryMove     : position -> move -> position option  (* NONE if not legal *)
   val inCheck     : position -> bool       (* is the side to move in check? *)
   val isCheckmate : position -> bool
   val isStalemate : position -> bool
@@ -76,7 +77,13 @@ end
 `toFen o (valOf o parseFen)` round-trips any well-formed FEN. A halfmove/fullmove
 counter outside the fixed 32-bit `int` range yields `NONE` (never `Overflow`),
 so `parseFen` behaves identically under MLton (32-bit `int`) and Poly/ML
-(63-bit `int`).
+(63-bit `int`). `parseFen` also rejects ranks with a 0, a 9 or two digits in a
+row, counters that are not all digits, text after the sixth field, and an
+en-passant square that no double pawn push could just have passed over.
+
+`makeMove` does not check its move: pass an element of `legalMoves` (or a
+`parseMove` result), or use `tryMove`. `bestMove` treats a depth below 1 as 1,
+and `perft` of a depth of 0 or less is 1.
 
 ## Reference vectors (perft)
 
@@ -163,14 +170,14 @@ examples/
   demo.sml     start position, perft tables, a short game
 test/
   harness.sml  shared assertion harness
-  test.sml     perft vectors + FEN/UCI/movegen/search (61 checks)
+  test.sml     perft vectors + FEN/UCI/movegen/search (94 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-61 deterministic checks. The core reference vectors are perft counts from the
+94 deterministic checks. The core reference vectors are perft counts from the
 start position (`perft(4) = 197281`) and Kiwipete (`perft(2) = 2039`,
 `perft(3) = 97862`), which exercise every legality rule. Plus: FEN round-trips
 and rejection of malformed input (including move counters outside the 32-bit
