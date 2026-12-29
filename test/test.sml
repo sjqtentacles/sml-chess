@@ -77,6 +77,15 @@ struct
                  ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", C.toFen (fen "4k3/8/8/8/8/8/8/4K3 w - -"))
 
       val () = section "FEN en-passant square"
+      val () = rejects "no kings" "8/8/8/8/8/8/8/r7 w - - 0 1"
+      val () = rejects "no white king" "4k3/8/8/8/8/8/8/8 w - - 0 1"
+      val () = rejects "no black king" "8/8/8/8/8/8/8/4K3 w - - 0 1"
+      val () = rejects "two white kings" "4k3/8/8/8/8/8/8/K3K3 w - - 0 1"
+      val () = rejects "two black kings" "k3k3/8/8/8/8/8/8/4K3 b - - 0 1"
+      val () = rejects "White can take the king" "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1"
+      val () = rejects "Black can take the king" "4k3/8/8/8/8/8/3p4/4K3 b - - 0 1"
+      val () = rejects "kings side by side" "8/8/8/8/8/8/4k3/4K3 w - - 0 1"
+      val () = checkBool "the side to move may be in check" (true, C.inCheck (fen "4k3/8/8/8/8/8/4R3/4K3 b - - 0 1"))
       val () = rejects "own rank 3, White to move" "4k3/8/8/8/8/8/4P3/4K3 w - d3 0 1"
       val () = rejects "rank 6 without an enemy pawn" "4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1"
       val () = rejects "rank 6 behind an own pawn" "4k3/8/8/3PP3/8/8/8/4K3 w - d6 0 1"
@@ -183,7 +192,7 @@ struct
       val () = checkBool "stalemate: not in check" (false, C.inCheck sm)
 
       val () = section "pins (full legality)"
-      val pinPos = fen "4r3/8/8/8/8/8/4B3/4K3 w - - 0 1"
+      val pinPos = fen "k3r3/8/8/8/8/8/4B3/4K3 w - - 0 1"
       val () = checkBool "pinned bishop has no legal move"
                  (false, List.exists (fn m => #from m = C.square 4 1) (C.legalMoves pinPos))
 

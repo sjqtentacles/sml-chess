@@ -78,8 +78,10 @@ end
 counter outside the fixed 32-bit `int` range yields `NONE` (never `Overflow`),
 so `parseFen` behaves identically under MLton (32-bit `int`) and Poly/ML
 (63-bit `int`). `parseFen` also rejects ranks with a 0, a 9 or two digits in a
-row, counters that are not all digits, text after the sixth field, and an
-en-passant square that no double pawn push could just have passed over.
+row, counters that are not all digits, text after the sixth field, an
+en-passant square that no double pawn push could just have passed over, and
+positions where a side has no king or several, or where the side not to move is
+in check.
 
 `makeMove` does not check its move: pass an element of `legalMoves` (or a
 `parseMove` result), or use `tryMove`. `bestMove` treats a depth below 1 as 1,
@@ -170,14 +172,14 @@ examples/
   demo.sml     start position, perft tables, a short game
 test/
   harness.sml  shared assertion harness
-  test.sml     perft vectors + FEN/UCI/movegen/search (94 checks)
+  test.sml     perft vectors + FEN/UCI/movegen/search (103 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-94 deterministic checks. The core reference vectors are perft counts from the
+103 deterministic checks. The core reference vectors are perft counts from the
 start position (`perft(4) = 197281`) and Kiwipete (`perft(2) = 2039`,
 `perft(3) = 97862`), which exercise every legality rule. Plus: FEN round-trips
 and rejection of malformed input (including move counters outside the 32-bit
