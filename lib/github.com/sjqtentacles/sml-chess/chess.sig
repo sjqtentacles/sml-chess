@@ -46,8 +46,9 @@ sig
      halfmove/fullmove counter outside the fixed 32-bit `int` range, so it is
      total and identical under MLton and Poly/ML (never raising `Overflow`).
      Also NONE: a rank with the digit 0 or 9 or two digits in a row, a counter
-     that is not all digits, anything after the sixth field, and an en-passant
-     square that no double pawn push could just have passed over.
+     that is not all digits, anything after the sixth field, an en-passant
+     square that no double pawn push could just have passed over, a side without
+     exactly one king, and a side not to move that is in check.
      `toFen o parseFen` round-trips any well-formed FEN. *)
   val parseFen : string -> position option
   val toFen    : position -> string

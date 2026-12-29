@@ -452,6 +452,13 @@ struct
             andalso Array.sub (board, sq + forward) = NONE
             andalso Array.sub (board, sq - forward) = SOME (opposite turn, Pawn)
          end
+       fun kings c =
+         Array.foldl (fn (p, n) => if p = SOME (c, King) then n + 1 else n) 0 board
+       (* one king each, and the side to move must not be able to take one *)
+       val () =
+         if kings White = 1 andalso kings Black = 1
+            andalso not (isAttacked board (findKing board (opposite turn)) turn)
+         then () else raise BadFen
        val ep = if epF = "-" then NONE
                 else (case squareFromString epF of
                         SOME sq => if epPossible sq then SOME sq else raise BadFen
